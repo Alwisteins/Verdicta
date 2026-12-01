@@ -1,0 +1,37 @@
+services:
+  rag-agent:
+    build:
+      context: ./rag-agent
+      dockerfile: Dockerfile
+    container_name: verdicta-backend
+    ports:
+      - "8000:8000"
+    env_file:
+      - ./rag-agent/.env
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/')",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    container_name: verdicta-frontend
+    ports:
+      - "3000:3000"
+    env_file:
+      - ./web/.env
+    depends_on:
+      rag-agent:
+        condition: service_healthy
+    restart: unless-stopped

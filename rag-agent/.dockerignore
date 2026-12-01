@@ -1,0 +1,20 @@
+# Environment
+.env
+.env.*
+!.env.example
+
+# python caches
+__pycache__/
+*.pyc
+*.pyd
+.pytest_cache/
+src/graph/__pycache__/
+src/retrieval/__pycache__/
+
+# Git & editor
+.git/
+.gitignore
+.DS_Store
+.idea/
+.vscode/
+vercel.json

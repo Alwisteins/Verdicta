@@ -1,0 +1,32 @@
+# Dependencies (akan di-reinstall)
+node_modules/
+
+# Build output (akan di-rebuild)
+.next/
+out/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+yarn-error.log*
+
+# AI
+.agents/
+
+# Mockup
+mockup/
+
+# Git & editor
+.git/
+.gitignore
+.DS_Store
+.idea/
+.vscode/
+
+# Docs
+README.md
