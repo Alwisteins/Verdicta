@@ -22,6 +22,15 @@ def create_table() -> None:
             """
         )
 
+def is_doc_successful(url: str) -> bool:
+    """Return True only when this URL has a completed record."""
+    with sqlite3.connect(DB_PATH) as conn:
+        cursor = conn.execute(
+            "SELECT 1 FROM track_docs_store WHERE url = ? AND status = 'selesai'",
+            (url,),
+        )
+        return cursor.fetchone() is not None
+
 
 def upsert_doc(url: str, jenis: str, status: str = "pending") -> None:
     with sqlite3.connect(DB_PATH) as conn:

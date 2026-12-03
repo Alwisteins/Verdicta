@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from typing import Union, List
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
-from ingestion.storage import upsert_doc, update_doc_status
+from ingestion.storage import upsert_doc, is_doc_successful, update_doc_status
 
 import requests
 from bs4 import BeautifulSoup
@@ -282,9 +282,10 @@ def scrape_and_download_documents(
 
         seen_doc_ids: set[str] = set()
         category_downloaded: list[dict] = []
+        processed_count = 0
         page = 1
 
-        while len(category_downloaded) < limit_per_category:
+        while processed_count < limit_per_category:
             page_url = build_search_url(base_url, page=page, jenis_peraturan=cat_code)
             response = fetch_html(page_url)
             if response is None:
@@ -298,7 +299,7 @@ def scrape_and_download_documents(
             new_count = 0
 
             for item in items:
-                if len(category_downloaded) >= limit_per_category:
+                if processed_count >= limit_per_category:
                     break
 
                 doc_id = str(item.get("id", "")).strip()
@@ -311,13 +312,19 @@ def scrape_and_download_documents(
                 download_url = f"https://jdihn.go.id/api/doc/{doc_id}/file?action=download"
                 source_url = f"https://jdihn.go.id/doc/{doc_id}"
                 
-                upsert_doc(url=source_url, jenis=cat_code + " - " + cat_name, status="pending")
-
                 title = str(item.get("title", "")).strip() or f"doc-{doc_id}"
                 safe_title = _safe_filename(title, f"doc_{doc_id}")
 
                 destination_dir = base_output / f"jenis_{cat_code}"
                 destination = destination_dir / f"{safe_title}.pdf"
+
+                if is_doc_successful(source_url):
+                    processed_count += 1
+                    logger.info("[Scraper] Sudah berstatus selesai, skip download: %s", source_url)
+                    continue
+
+                # Do not reset existing rows unless we are actually retrying them.
+                upsert_doc(url=source_url, jenis=cat_code + " - " + cat_name, status="pending")
 
                 if download_binary_file(download_url, destination):
                     doc_record = {
@@ -332,17 +339,18 @@ def scrape_and_download_documents(
                     }
                     category_downloaded.append(doc_record)
                     all_downloaded_docs.append(doc_record)
+                    processed_count += 1
                     logger.info(
                         "[Scraper] Checking category %s... Progress: %d/%d items processed",
                         cat_code,
-                        len(category_downloaded),
+                        processed_count,
                         limit_per_category,
                     )
                     update_doc_status(url=source_url, status="selesai")
                 else:
                     logger.warning("Download gagal untuk doc_id=%s", doc_id)
 
-            if new_count == 0 or len(category_downloaded) >= limit_per_category:
+            if new_count == 0 or processed_count >= limit_per_category:
                 break
 
             page += 1
