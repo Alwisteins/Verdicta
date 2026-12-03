@@ -2,6 +2,7 @@ rag-agent/.env
 ingestion/.env
 rag-agent/__pycache__/
 ingestion/__pycache__/
+ingestion/verdicta-ingestion.db
 data/
 rag-agent/qdrant_storage/
 rag-agent/tests/
