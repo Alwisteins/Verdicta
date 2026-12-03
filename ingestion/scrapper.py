@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 from typing import Union, List
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from ingestion.storage import upsert_doc, update_doc_status
 
 import requests
 from bs4 import BeautifulSoup
@@ -210,6 +211,7 @@ def _safe_filename(text: str, fallback: str, max_length: int = 240) -> str:
 
 def download_binary_file(url: str, destination: Path) -> bool:
     try:
+        update_doc_status(url=url, status="diprosess")
         abs_dest = destination.resolve()
         if sys.platform == "win32" and not str(abs_dest).startswith("\\\\?\\"):
             target_path = Path(f"\\\\?\\{abs_dest}")
@@ -224,10 +226,14 @@ def download_binary_file(url: str, destination: Path) -> bool:
                     if chunk:
                         file_handle.write(chunk)
         return True
-    except requests.exceptions.RequestException:
+    except requests.exceptions.RequestException as e:
+        error_detail = f"{type(e).__name__}: {e}"
+        update_doc_status(url=url, status="gagal", error_message=error_detail)
         logger.warning("Gagal download file: %s", url)
         return False
-    except Exception:
+    except Exception as e:
+        error_detail = f"{type(e).__name__}: {e}"
+        update_doc_status(url=url, status="gagal", error_message=error_detail)
         logger.exception("Gagal menyimpan file ke %s", destination)
         return False
 
@@ -304,6 +310,8 @@ def scrape_and_download_documents(
 
                 download_url = f"https://jdihn.go.id/api/doc/{doc_id}/file?action=download"
                 source_url = f"https://jdihn.go.id/doc/{doc_id}"
+                
+                upsert_doc(url=source_url, jenis=cat_code + " - " + cat_name, status="pending")
 
                 title = str(item.get("title", "")).strip() or f"doc-{doc_id}"
                 safe_title = _safe_filename(title, f"doc_{doc_id}")
@@ -330,6 +338,7 @@ def scrape_and_download_documents(
                         len(category_downloaded),
                         limit_per_category,
                     )
+                    update_doc_status(url=source_url, status="selesai")
                 else:
                     logger.warning("Download gagal untuk doc_id=%s", doc_id)
 
