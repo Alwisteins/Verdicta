@@ -135,7 +135,14 @@ class VectorStoreManager:
             query=query_vector,
             limit=k,
             query_filter=qdrant_filter,
-            with_payload=True
+            with_payload=True,
+            search_params=models.SearchParams(
+                quantization=models.QuantizationSearchParams(
+                    ignore=False,
+                    rescore=True,
+                    oversampling=2.0,
+                )
+            )
         ).points
 
         results = []

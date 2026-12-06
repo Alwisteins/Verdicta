@@ -41,7 +41,15 @@ class VectorStoreManager:
                 vectors_config=models.VectorParams(
                     size=EMBEDDING_DIMENSION,
                     distance=models.Distance.COSINE,
+                    memory=models.Memory.COLD
                 ),
+                quantization_config=models.ScalarQuantization(
+                    scalar=models.ScalarQuantzationConfig(
+                        type=models.ScalarType.INT8,
+                        quantile=0.99,
+                        memory=models.Memory.PINNED,
+                    )
+                )
             )
 
     def add_documents(self, documents: List[Document]) -> None:
