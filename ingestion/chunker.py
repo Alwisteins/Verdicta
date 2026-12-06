@@ -534,7 +534,7 @@ def get_debug_metadata(pasal_list: list[dict], zones: dict, warnings: list[str],
         "warnings": warnings,
     }
     
-def inspect_pdf_density(pdf_path: str, min_chars: int = 30) -> dict:
+def inspect_pdf_text_density(pdf_path: str, min_chars: int = 30) -> dict:
     """Ukur kepadatan teks per halaman tanpa membuang halaman kosong"""
     import pdfplumber
     
