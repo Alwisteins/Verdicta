@@ -37,7 +37,7 @@ def scrape_documents(categories: Union[str, List[str]], limit_per_category: int,
     logger.info("[Scraper] Total downloaded documents: %d", len(downloaded_docs))
     return downloaded_docs
 
-def parse_and_chunk_documents(jdihn_dir: str, parsing_output_dir: str, auto_cleanup_pdf: bool) -> None:
+def parse_and_chunk_documents(jdihn_dir: str, parsing_output_dir: str, auto_cleanup_pdf: bool) -> int:
     logger.info("==================================================")
     logger.info("=== STEP 2 & 3: PARSING, CHUNKING & PDF CLEANUP ===")
     logger.info("==================================================")
@@ -46,6 +46,7 @@ def parse_and_chunk_documents(jdihn_dir: str, parsing_output_dir: str, auto_clea
     parsing_path.mkdir(parents=True, exist_ok=True)
     pdf_paths = iter_pdf_paths(root_path=str(jdihn_dir))
     total_pdfs = len(pdf_paths)
+    parsed_count = 0
     if total_pdfs == 0:
         logger.warning("[Pipeline] Tidak ada file PDF ditemukan di %s untuk diparsing.", jdihn_dir)
     else:
@@ -74,6 +75,7 @@ def parse_and_chunk_documents(jdihn_dir: str, parsing_output_dir: str, auto_clea
 
                 out_file = parsing_path / f"{pdf_path.stem}_parsed.json"
                 out_file.write_text(json.dumps(result_data, ensure_ascii=False, indent=2), encoding="utf-8")
+                parsed_count += 1
                 logger.info("[%d/%d] [Parsing] Success parsed & saved to %s", idx, total_pdfs, out_file.name)
 
             except Exception as exc:
@@ -87,6 +89,7 @@ def parse_and_chunk_documents(jdihn_dir: str, parsing_output_dir: str, auto_clea
                             logger.info("[%d/%d] [Cleanup] Deleted temp PDF: %s", idx, total_pdfs, pdf_path.name)
                     except Exception as cleanup_exc:
                         logger.warning("[%d/%d] [Cleanup Warning] Gagal menghapus PDF %s: %s", idx, total_pdfs, pdf_path.name, cleanup_exc)
+    return parsed_count
 
 def reset_qdrant_collection():
     logger.info("==================================================")
@@ -147,10 +150,18 @@ def run_pipeline(
     parsing_path.mkdir(parents=True, exist_ok=True)
 
     # --- Step 1: Scraper Execution ---
-    # scrape_documents(categories=categories, limit_per_category=limit_per_category, output_dir=str(jdihn_path))
+    scrape_documents(categories=categories, limit_per_category=limit_per_category, output_dir=str(jdihn_path))
 
     # --- Step 2 & 3: Parsing/Chunking & Immediate PDF Cleanup ---
-    # parse_and_chunk_documents(jdihn_dir=str(jdihn_path), parsing_output_dir=str(parsing_path), auto_cleanup_pdf=True)
+    parsed_count = parse_and_chunk_documents(
+        jdihn_dir=str(jdihn_path),
+        parsing_output_dir=str(parsing_path),
+        auto_cleanup_pdf=True,
+    )
+
+    if parsed_count == 0:
+        logger.error("[Pipeline] Tidak ada PDF baru yang berhasil diparsing; Qdrant tidak di-reset.")
+        return
 
     # --- Step 4: Qdrant Collection Reset ---
     reset_qdrant_collection()
@@ -168,7 +179,7 @@ def main():
     parser.add_argument(
         "--categories",
         type=str,
-        default="9,10,11,12,27,36,57,58,59",
+        default="9,10,11,12,36",
         help="Kategori peraturan (pisahkan dengan koma atau 'all')",
     )
     parser.add_argument(

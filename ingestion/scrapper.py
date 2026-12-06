@@ -8,6 +8,12 @@ from typing import Union, List
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from ingestion.storage import upsert_doc, is_doc_successful, update_doc_status
 
+# Use the operating system's CA store (including trusted Windows roots) so
+# requests follows the same trust configuration as the user's browser.
+import truststore
+
+truststore.inject_into_ssl()
+
 import requests
 from bs4 import BeautifulSoup
 
@@ -36,8 +42,9 @@ def fetch_html(url: str) -> requests.Response | None:
     logger.info("Mengakses URL: %s", url)
     try:
         response = SESSION.get(url, headers=HEADERS, timeout=30)
-    except requests.exceptions.RequestException:
-        logger.warning("Request gagal untuk URL: %s", url)
+        response.raise_for_status()
+    except requests.exceptions.RequestException as exc:
+        logger.warning("Request gagal untuk URL %s: %s: %s", url, type(exc).__name__, exc)
         return None
 
     logger.info(
