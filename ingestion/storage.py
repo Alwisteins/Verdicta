@@ -66,6 +66,11 @@ def update_doc_status(url: str, status: str, error_message: str = None) -> None:
                 """,
                 (status, url),
             )
+            
+def reset_table() -> None:
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.execute("DELETE FROM track_docs_store")
+        conn.execute("VACUUM")  # Optional: Reclaim space after deletion
         
 if __name__ == "__main__":
     create_table()

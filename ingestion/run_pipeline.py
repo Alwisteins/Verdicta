@@ -17,6 +17,7 @@ from ingestion.chunker import (
 )
 from ingestion.ingest import load_and_transform_json
 from ingestion.vector_store import VectorStoreManager, COLLECTION_NAME
+from ingestion.storage import reset_table
 
 logging.basicConfig(
     level=logging.INFO,
@@ -150,6 +151,7 @@ def run_pipeline(
     parsing_path.mkdir(parents=True, exist_ok=True)
 
     # --- Step 1: Scraper Execution ---
+    reset_table()  # Reset the tracking table before starting the pipeline
     scrape_documents(categories=categories, limit_per_category=limit_per_category, output_dir=str(jdihn_path))
 
     # --- Step 2 & 3: Parsing/Chunking & Immediate PDF Cleanup ---
