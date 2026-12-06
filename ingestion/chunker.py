@@ -533,6 +533,29 @@ def get_debug_metadata(pasal_list: list[dict], zones: dict, warnings: list[str],
         "pasal_count": len(pasal_list),
         "warnings": warnings,
     }
+    
+def inspect_pdf_density(pdf_path: str, min_chars: int = 30) -> dict:
+    """Ukur kepadatan teks per halaman tanpa membuang halaman kosong"""
+    import pdfplumber
+    
+    counts, page_errors = [], 0
+    try:
+        with pdfplumber.open(pdf_path) as pdf:
+            for page in pdf.pages:
+                try:
+                    counts.append(sum(1 for c in page.chars if c["text"].strip()))
+                except Exception:
+                    counts.append(0)
+                    page_errors += 1
+    except Exception as exc:
+        return {"open_error": type(exc).__name__, "total_pages": 0, "empty_pages": 0, "empty_ratio": 1.0, "avg_chars": 0, "page_errors": 0}
+    
+    total = len(counts)
+    if total == 0:
+        return {"open_error": "NoPages", "total_pages": 0, "empty_pages": 0, "empty_ratio": 1.0, "avg_chars": 0, "page_errors": 0}
+    
+    empty = sum (c < min_chars for c in counts)
+    return {"open_error": None, "total_pages": total, "empty_pages": empty, "empty_ratio": round(empty / total, 2), "avg_chars": round(sum(counts) / total), "page_errors": page_errors}
 
 
 if __name__ == "__main__":

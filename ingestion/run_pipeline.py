@@ -14,6 +14,7 @@ from ingestion.chunker import (
     clean_pasal_final,
     validate_parsing,
     get_debug_metadata,
+    inspect_pdf_text_density
 )
 from ingestion.ingest import load_and_transform_json
 from ingestion.vector_store import VectorStoreManager, COLLECTION_NAME
@@ -67,6 +68,7 @@ def parse_and_chunk_documents(jdihn_dir: str, parsing_output_dir: str, auto_clea
                     except ValueError:
                         category_code = None
                 metadata = get_debug_metadata(pasal_list, zones, warnings, pdf_path=pdf_path, category_code=category_code)
+                metadata["text_density"] = inspect_pdf_text_density(str(pdf_path))
 
                 result_data = {
                     "source_file": str(pdf_path),
@@ -143,6 +145,8 @@ def run_pipeline(
     categories: Union[str, List[str]] = ["9", "10", "11", "12", "27", "36", "57", "58", "59"],
     limit_per_category: int = 5,
     jdihn_dir: str = "data/jdihn",
+    parse_only: bool = False,
+    keep_pdf: bool = False,
     parsing_output_dir: str = "data/parsing-output",
 ):
     """Menjalankan alur kerja ingestion pipeline secara end-to-end secara sekuensial dan terisolasi."""
@@ -158,8 +162,12 @@ def run_pipeline(
     parsed_count = parse_and_chunk_documents(
         jdihn_dir=str(jdihn_path),
         parsing_output_dir=str(parsing_path),
-        auto_cleanup_pdf=True,
+        auto_cleanup_pdf=not keep_pdf,
     )
+    
+    if parse_only:
+        logger.info("[Pipeline] Mode parse-only diaktifkan; pipeline berhenti setelah parsing selesai.")
+        return
 
     if parsed_count == 0:
         logger.error("[Pipeline] Tidak ada PDF baru yang berhasil diparsing; Qdrant tidak di-reset.")
@@ -190,6 +198,8 @@ def main():
         default=2,
         help="Batas jumlah dokumen per kategori untuk didownload",
     )
+    parser.add_argument("--parse-only", action="store_true")
+    parser.add_argument("--keep-pdf", action="store_true")
     parser.add_argument(
         "--jdihn-dir",
         type=str,
@@ -216,6 +226,8 @@ def main():
         categories=categories,
         limit_per_category=args.limit_per_category,
         jdihn_dir=args.jdihn_dir,
+        parse_only=args.parse_only,
+        keep_pdf=args.keep_pdf,
         parsing_output_dir=args.parsing_output_dir,
     )
 
