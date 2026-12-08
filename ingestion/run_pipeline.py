@@ -2,6 +2,7 @@ import argparse
 import logging
 import json
 import re
+import uuid
 from pathlib import Path
 from typing import List, Optional, Union
 
@@ -26,7 +27,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-def scrape_documents(categories: Union[str, List[str]], limit_per_category: int, output_dir: str) -> List[Path]:
+def scrape_documents(categories: Union[str, List[str]], limit_per_category: int, output_dir: str) -> List[dict]:
     logger.info("==================================================")
     logger.info("=== STEP 1: SCRAPER EXECUTION ===")
     logger.info("==================================================")
@@ -39,14 +40,28 @@ def scrape_documents(categories: Union[str, List[str]], limit_per_category: int,
     logger.info("[Scraper] Total downloaded documents: %d", len(downloaded_docs))
     return downloaded_docs
 
-def parse_and_chunk_documents(jdihn_dir: str, parsing_output_dir: str, auto_cleanup_pdf: bool) -> int:
+def parse_and_chunk_documents(
+    jdihn_dir: str,
+    parsing_output_dir: str,
+    auto_cleanup_pdf: bool,
+    downloaded_docs: Optional[List[dict]] = None,
+) -> int:
     logger.info("==================================================")
     logger.info("=== STEP 2 & 3: PARSING, CHUNKING & PDF CLEANUP ===")
     logger.info("==================================================")
 
     parsing_path = Path(parsing_output_dir)
     parsing_path.mkdir(parents=True, exist_ok=True)
+    run_id = uuid.uuid4().hex
+    logger.info("[Pipeline] Run ID untuk batch parsing ini: %s", run_id)
     pdf_paths = iter_pdf_paths(root_path=str(jdihn_dir))
+    # The scraper keeps the source and direct download URLs with each downloaded PDF.
+    # Index by resolved path so this still works when the configured directories are relative.
+    download_urls_by_path = {
+        Path(doc["file_path"]).resolve(): doc.get("download_url")
+        for doc in (downloaded_docs or [])
+        if doc.get("file_path") and doc.get("download_url")
+    }
     total_pdfs = len(pdf_paths)
     parsed_count = 0
     if total_pdfs == 0:
@@ -70,8 +85,21 @@ def parse_and_chunk_documents(jdihn_dir: str, parsing_output_dir: str, auto_clea
                 metadata = get_debug_metadata(pasal_list, zones, warnings, pdf_path=pdf_path, category_code=category_code)
                 metadata["text_density"] = inspect_pdf_text_density(str(pdf_path))
 
+                original_source = download_urls_by_path.get(pdf_path.resolve())
+                if original_source is None:
+                    url_sidecar = pdf_path.with_suffix(pdf_path.suffix + ".url")
+                    if url_sidecar.is_file():
+                        original_source = url_sidecar.read_text(encoding="utf-8").strip() or None
+                if original_source is None:
+                    logger.warning(
+                        "[Parsing] URL sumber tidak ditemukan untuk %s; file ini belum punya metadata URL dari scraper.",
+                        pdf_path.name,
+                    )
+
                 result_data = {
+                    "run_id": run_id,
                     "source_file": str(pdf_path),
+                    "original_source": original_source,
                     "metadata": metadata,
                     "pasal_list": pasal_list,
                 }
@@ -156,13 +184,18 @@ def run_pipeline(
 
     # --- Step 1: Scraper Execution ---
     reset_table()  # Reset the tracking table before starting the pipeline
-    scrape_documents(categories=categories, limit_per_category=limit_per_category, output_dir=str(jdihn_path))
+    downloaded_docs = scrape_documents(
+        categories=categories,
+        limit_per_category=limit_per_category,
+        output_dir=str(jdihn_path),
+    )
 
     # --- Step 2 & 3: Parsing/Chunking & Immediate PDF Cleanup ---
     parsed_count = parse_and_chunk_documents(
         jdihn_dir=str(jdihn_path),
         parsing_output_dir=str(parsing_path),
         auto_cleanup_pdf=not keep_pdf,
+        downloaded_docs=downloaded_docs,
     )
     
     if parse_only:

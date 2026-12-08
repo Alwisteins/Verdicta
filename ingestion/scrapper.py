@@ -334,6 +334,12 @@ def scrape_and_download_documents(
                 upsert_doc(url=source_url, jenis=cat_code + " - " + cat_name, status="pending")
 
                 if download_binary_file(download_url, destination):
+                    # Keep the direct PDF URL beside the file so later parsing runs can
+                    # recover its source even when it was not downloaded in that run.
+                    destination.with_suffix(destination.suffix + ".url").write_text(
+                        download_url,
+                        encoding="utf-8",
+                    )
                     doc_record = {
                         "category_code": cat_code,
                         "category_name": cat_name,
